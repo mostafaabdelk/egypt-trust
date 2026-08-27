@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "host": "127.0.0.1",
+  "port": 5432,
+  "database": "egypt_trust",
+  "username": "postgres",
+  "password": "",
+  "sslmode": "prefer",
+  "pg_bin_dir": ""
+}

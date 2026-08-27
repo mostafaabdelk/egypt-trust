@@ -1,0 +1,411 @@
+import React,{useEffect,useMemo,useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import './styles.css';
+
+const API=`${window.location.protocol}//${window.location.hostname}:8000/api`;
+
+const iconPaths={
+ dashboard:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+ services:'M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z',
+ employees:'M16 20v-1.8a4.2 4.2 0 0 0-4.2-4.2H7.2A4.2 4.2 0 0 0 3 18.2V20M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM16 3.5a3.2 3.2 0 0 1 0 6.3M16.8 14a4.1 4.1 0 0 1 3.2 4v2',
+ attendance:'M12 6v6l4 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
+ sales:'M5 5h14v14H5zM8 9h8M8 13h8M8 17h5',
+ tokens:'M5 6h14v12H5zM8 9h8M8 13h5',
+ reports:'M5 20V10M12 20V4M19 20v-7',
+ branches:'M4 20h16M6 20V9l6-5 6 5v11M9 20v-5h6v5',
+ users:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M17 11a3 3 0 1 0 0-6M17 14h1a3 3 0 0 1 3 3v1',
+ audit:'M6 4h12v16H6zM9 8h6M9 12h6M9 16h4',
+ notifications:'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
+ settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.4 1.4-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V20h-2v-.4a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1-1.4-1.4.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H6v-2h.4a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1L9 7.6l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6V6h2v.4a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.4 1.4-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.4v2h-.4a1.7 1.7 0 0 0-1.6 1z',
+ overview:'M4 5h16v14H4zM8 9h2v6H8zM12 12h2v3h-2zM16 7h2v8h-2z'
+};
+function Icon({name}){return <svg className="navIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={iconPaths[name]||iconPaths.dashboard}/></svg>}
+
+function App(){
+ const [user,setUser]=useState(()=>{try{return JSON.parse(localStorage.getItem('et_user'))}catch{return null}});
+ const [branches,setBranches]=useState([]),[branchId,setBranchId]=useState(''),[active,setActive]=useState('Dashboard'),[message,setMessage]=useState(''),[notifications,setNotifications]=useState([]),[showNotifications,setShowNotifications]=useState(false),[permissions,setPermissions]=useState({});
+ const canViewLateness=!!(user?.role==='Admin'||user?.can_view_lateness);
+ const loadBranches=()=>fetch(`${API}/branches`).then(r=>r.json()).then(d=>{setBranches(d);if(d.length&&!branchId)setBranchId(String(d[0].id))}).catch(()=>setMessage('شغّل الـ Backend أولاً.'));
+ const loadPermissions=(id)=>id&&user?.role!=='Central'?fetch(`${API}/branch-permissions/${id}`).then(r=>r.json()).then(setPermissions).catch(()=>setPermissions({})):setPermissions({});
+ useEffect(()=>{if(user){if(user.role==='Central') setActive('Central Overview'); loadBranches(); fetch(`${API}/notifications?user_id=${user.id}`).then(r=>r.json()).then(setNotifications).catch(()=>{}); if(user.role!=='Admin'&&user.role!=='Central') loadPermissions(user.branch_id)}},[user]);
+ useEffect(()=>{if(user&&user.role!=='Admin'&&user.role!=='Central'&&branchId) loadPermissions(branchId)},[branchId,user]);
+ useEffect(()=>{if(user&&user.role!=='Admin'&&user.role!=='Central'&&Object.keys(permissions).length){const allowed=['Dashboard','Services','Employees','Attendance','Daily Sales','Tokens','Reports','Notifications','Settings'].filter(k=>permissions[k]!==false);if(allowed.length&& !allowed.includes(active)) setActive(allowed[0]);}},[permissions]);
+ if(!user) return <Login onLogin={u=>{localStorage.setItem('et_user',JSON.stringify(u));setUser(u);setBranchId(u.branch_id?String(u.branch_id):'')}}/>;
+ const allMenu=[['Dashboard','dashboard'],['Services','services'],['Employees','employees'],['Attendance','attendance'],['Daily Sales','sales'],['Tokens','tokens'],['Reports','reports'],...(user.role==='Admin'?[['Branches','branches'],['Users','users'],['Audit Logs','audit']]:[]),['Notifications','notifications'],['Settings','settings']]; const menu=user.role==='Central'?[['Central Overview','overview'],['Notifications','notifications']]:user.role==='Admin'?allMenu:allMenu.filter(([n])=>n==='Branches'||n==='Users'||n==='Audit Logs'?false:(permissions[n]!==false));
+ const unread=notifications.filter(n=>!n.is_read).length;
+ return <div className="app" dir="rtl"><aside className="sidebar"><div className="brandBlock"><div className="brandMark">ET</div><div><div className="brand">Egypt Trust</div><div className="subtitle">Management System</div></div></div><div className="sideSection">MAIN MENU</div><nav className="navList">{menu.map(([n,i])=><button type="button" className={active===n?'nav active':'nav'} onClick={()=>setActive(n)} key={n}><span className="navIconWrap"><Icon name={i}/></span><span className="navLabel">{n}</span>{n==='Notifications'&&unread>0&&<span className="navBadge">{unread}</span>}</button>)}</nav><div className="sideFooter"><span className="statusDot"/>النظام يعمل • v1.13.3</div></aside>
+ <main className="main"><header className="topbar"><div className="pageHeading"><span className="eyebrow">EGYPT TRUST</span><h1>{active}</h1><p>إدارة الحضور والعمليات اليومية</p></div><div className="topActions"><div className="userCard"><div className="avatar">{(user.full_name||'U').slice(0,1).toUpperCase()}</div><div className="userMeta"><strong>{user.full_name}</strong><span>{user.role}</span></div></div><button type="button" className="notificationTop" onClick={()=>{setShowNotifications(!showNotifications);setActive('Notifications')}} aria-label="الإشعارات"><Icon name="notifications"/>{unread>0&&<b>{unread}</b>}</button><button type="button" className="logoutBtn" onClick={()=>{localStorage.removeItem('et_user');setUser(null)}}>خروج</button></div><div className="branchBox">{user.role==='Central'?<><label>نطاق الوصول</label><div className="allBranchesScope">كل الفروع</div></>:<><label>الفرع الحالي</label><select disabled={user.branch_id!=null} value={branchId} onChange={e=>{setBranchId(e.target.value);setMessage('')}}>{branches.length?branches.map(b=><option value={b.id} key={b.id}>{b.name}</option>):<option value="">لا توجد فروع</option>}</select><small className="branchScopeHint">{branches.find(b=>String(b.id)===String(branchId))?.name||'اختر فرعاً'}</small></>}</div></header>
+ {message&&<div className="notice">{message}</div>}
+ {active==='Central Overview'&&user.role==='Central'&&<CentralOverview/>}
+ {active==='Branches'&&user.role==='Admin'&&<Branches branches={branches} reload={loadBranches} setMessage={setMessage}/>}
+ 
+ {active==='Services'&&permissions.Services!==false&&<Services branchId={branchId} setMessage={setMessage}/>}
+ {active==='Employees'&&permissions.Employees!==false&&<Employees branchId={branchId} setMessage={setMessage}/>}
+ {active==='Attendance'&&permissions.Attendance!==false&&<Attendance branchId={branchId} user={user} canViewLateness={canViewLateness} setMessage={setMessage}/>}
+ {active==='Dashboard'&&permissions.Dashboard!==false&&<Dashboard branchId={branchId} user={user} canViewLateness={canViewLateness} setActive={setActive}/>}
+ {active==='Daily Sales'&&permissions['Daily Sales']!==false&&<DailySales branchId={branchId} setMessage={setMessage}/>}
+ {active==='Tokens'&&permissions.Tokens!==false&&<Tokens branchId={branchId} setMessage={setMessage} setActive={setActive}/>}
+ {active==='Reports'&&permissions.Reports!==false&&<Reports branchId={branchId} user={user} canViewLateness={canViewLateness}/>}
+ {active==='Users'&&user.role==='Admin'&&<Users setMessage={setMessage}/>}
+ {active==='Audit Logs'&&user.role==='Admin'&&<AuditLogs/>}
+ {active==='Notifications'&&permissions.Notifications!==false&&<Notifications rows={notifications} setRows={setNotifications}/>}
+ {active==='Settings'&&permissions.Settings!==false&&<Settings user={user} setMessage={setMessage}/>}
+ </main></div>
+}
+
+
+
+function Login({onLogin}){
+ const [username,setUsername]=useState('admin'),[password,setPassword]=useState('admin'),[error,setError]=useState('');
+ const submit=async e=>{e.preventDefault();setError('');try{const r=await fetch(`${API}/auth/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Login failed');onLogin(d)}catch(err){setError(err.message)}};
+ return <div className="loginPage"><form className="loginCard" onSubmit={submit}><div className="loginLogo">Egypt Trust</div><p>Management System</p><h2>تسجيل الدخول</h2><label>اسم المستخدم<input value={username} onChange={e=>setUsername(e.target.value)}/></label><label>كلمة المرور<input type="password" value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<div className="loginError">{error}</div>}<button className="primary">دخول</button><small>حساب تجريبي: admin / admin</small></form></div>
+}
+function Users({setMessage}){
+ const [rows,setRows]=useState([]),[branches,setBranches]=useState([]),[open,setOpen]=useState(false),[editing,setEditing]=useState(null);
+ const emptyForm={username:'',password:'',full_name:'',role:'Employee',branch_id:'',status:'Active',can_view_lateness:false};
+ const [form,setForm]=useState(emptyForm);
+ const load=()=>fetch(`${API}/users`).then(r=>r.json()).then(setRows);
+ useEffect(()=>{load();fetch(`${API}/branches`).then(r=>r.json()).then(setBranches)},[]);
+ const startCreate=()=>{setEditing(null);setForm(emptyForm);setOpen(true)};
+ const startEdit=(x)=>{setEditing(x);setForm({username:x.username,password:'',full_name:x.full_name,role:x.role,branch_id:x.branch_id?String(x.branch_id):'',status:x.status||'Active',can_view_lateness:!!x.can_view_lateness});setOpen(true)};
+ const save=async e=>{
+   e.preventDefault();
+   const payload={...form,branch_id:form.branch_id?Number(form.branch_id):null};
+   if(editing && !payload.password) delete payload.password;
+   const url=editing?`${API}/users/${editing.id}`:`${API}/users`;
+   const r=await fetch(url,{method:editing?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+   if(r.ok){setOpen(false);setEditing(null);setForm(emptyForm);setMessage(editing?'تم تعديل المستخدم بنجاح.':'تم إنشاء المستخدم.');load()}
+   else{const d=await r.json();setMessage(d.detail||'تعذر حفظ المستخدم.')}
+ };
+ return <section>
+   <div className="attendanceHeader"><div><h2>Users & Permissions</h2><p>إدارة الحسابات والأدوار والصلاحيات</p></div><button className="primary" onClick={startCreate}>+ مستخدم جديد</button></div>
+   <div className="panel tablePanel"><div className="tableTitle"><h3>المستخدمون</h3><span>{rows.length} مستخدم</span></div>
+    <div className="tableWrap"><table><thead><tr><th>المستخدم</th><th>الاسم</th><th>الدور</th><th>الفرع</th><th>الحالة</th><th>التأخيرات</th><th>إجراء</th></tr></thead>
+    <tbody>{rows.length?rows.map(x=><tr key={x.id}><td>{x.username}</td><td><strong>{x.full_name}</strong></td><td><span className="rolePill">{x.role}</span></td><td>{branches.find(b=>b.id===x.branch_id)?.name||'كل الفروع'}</td><td><Badge status={x.status}/></td><td>{x.role==='Admin'||x.can_view_lateness?<span className="rolePill">مسموح</span>:<span className="muted">مخفي</span>}</td><td><button type="button" className="secondary" onClick={()=>startEdit(x)}>تعديل</button></td></tr>):<tr><td colSpan="7" className="empty">لا يوجد مستخدمون.</td></tr>}</tbody></table></div>
+   </div>
+   {open&&<div className="modalBackdrop" onMouseDown={()=>setOpen(false)}><form className="modal" onSubmit={save} onMouseDown={e=>e.stopPropagation()}>
+    <div className="modalHead"><h2>{editing?'تعديل المستخدم':'مستخدم جديد'}</h2><button type="button" onClick={()=>setOpen(false)}>×</button></div>
+    <div className="formGrid">
+      <label>اسم المستخدم<input required value={form.username} onChange={e=>setForm({...form,username:e.target.value})}/></label>
+      <label>كلمة المرور{editing&&<small className="fieldHint"> اتركها فارغة إذا لم ترد تغييرها</small>}<input type="password" required={!editing} value={form.password} onChange={e=>setForm({...form,password:e.target.value})}/></label>
+      <label>الاسم الكامل<input required value={form.full_name} onChange={e=>setForm({...form,full_name:e.target.value})}/></label>
+      <label>الدور<select value={form.role} onChange={e=>setForm({...form,role:e.target.value})}><option>Admin</option><option>Central</option><option>Manager</option><option>Accountant</option><option>Sales</option><option>Employee</option></select></label>
+      <label>الفرع<select value={form.branch_id} onChange={e=>setForm({...form,branch_id:e.target.value})}><option value="">كل الفروع</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+      <label>الحالة<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option>Active</option><option>Inactive</option></select></label><label className="permissionItem wide"><input type="checkbox" checked={form.role==='Admin'||form.can_view_lateness} disabled={form.role==='Admin'} onChange={e=>setForm({...form,can_view_lateness:e.target.checked})}/><span>صلاحية إدارة/عرض التأخيرات ومواعيد العمل (للمستخدمين المختارين)</span></label>
+    </div>
+    <div className="modalActions"><button type="button" className="secondary" onClick={()=>setOpen(false)}>إلغاء</button><button className="primary">{editing?'حفظ التعديلات':'حفظ المستخدم'}</button></div>
+   </form></div>}
+ </section>
+}
+function Notifications({rows,setRows}){
+ const mark=async id=>{await fetch(`${API}/notifications/${id}/read`,{method:'POST'});setRows(rows.map(x=>x.id===id?{...x,is_read:1}:x))};
+ return <section><div className="attendanceHeader"><div><h2>Notifications</h2><p>التنبيهات والإشعارات الخاصة بالنظام</p></div></div><div className="panel tablePanel"><div className="tableTitle"><h3>الإشعارات</h3><span>{rows.filter(x=>!x.is_read).length} غير مقروء</span></div>{rows.length?rows.map(x=><div key={x.id} className={`notificationRow ${x.is_read?'read':''}`}><div><strong>{x.title}</strong><p>{x.message}</p><small>{x.created_at||''}</small></div>{!x.is_read&&<button type="button" className="secondary" onClick={()=>mark(x.id)}>تمت القراءة</button>}</div>):<div className="empty">لا توجد إشعارات.</div>}</div></section>
+}
+function AuditLogs(){
+ const [rows,setRows]=useState([]);useEffect(()=>{fetch(`${API}/audit-logs?limit=200`).then(r=>r.json()).then(setRows).catch(()=>setRows([]))},[]);
+ return <section><div className="attendanceHeader"><div><h2>Audit Logs</h2><p>سجل العمليات التي تمت داخل النظام</p></div></div><div className="panel tablePanel"><div className="tableTitle"><h3>سجل العمليات</h3><span>{rows.length} عملية</span></div><div className="tableWrap"><table><thead><tr><th>التاريخ</th><th>المستخدم</th><th>العملية</th><th>الكيان</th><th>التفاصيل</th></tr></thead><tbody>{rows.length?rows.map(x=><tr key={x.id}><td>{x.created_at||'—'}</td><td>{x.username||'system'}</td><td><span className="rolePill">{x.action}</span></td><td>{x.entity||'—'}</td><td>{x.details||'—'}</td></tr>):<tr><td colSpan="5" className="empty">لا توجد سجلات.</td></tr>}</tbody></table></div></div></section>
+}
+function Branches({branches,reload,setMessage}){
+ const [open,setOpen]=useState(false),[permOpen,setPermOpen]=useState(null); const [form,setForm]=useState({name:'',code:'',phone:'',address:'',manager_name:'',status:'Active'});
+ const save=async e=>{e.preventDefault();const r=await fetch(`${API}/branches`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(form)});const d=await r.json().catch(()=>({}));if(r.ok){setOpen(false);setForm({name:'',code:'',phone:'',address:'',manager_name:'',status:'Active'});setMessage('تم إنشاء الفرع بنجاح.');reload()}else setMessage(d.detail||'تعذر إنشاء الفرع.')};
+ return <section><div className="attendanceHeader"><div><h2>Branches</h2><p>اختيار ما الذي يستطيع كل فرع رؤيته داخل النظام</p></div><button type="button" className="primary" onClick={()=>setOpen(true)}>+ إضافة فرع</button></div>
+ <div className="stats"><Stat label="إجمالي الفروع" value={branches.length}/></div><div className="panel tablePanel"><div className="tableTitle"><h3>الفروع</h3><span>{branches.length} فرع</span></div><div className="tableWrap"><table><thead><tr><th>الكود</th><th>الفرع</th><th>الموظفون</th><th>الخدمات</th><th>مدير الفرع</th><th>الحالة</th><th>الصلاحيات</th></tr></thead><tbody>{branches.map(b=><BranchRow key={b.id} branch={b} onPermissions={()=>setPermOpen(b)}/>)}</tbody></table></div></div>
+ {open&&<div className="modalBackdrop" onMouseDown={()=>setOpen(false)}><form className="modal" onSubmit={save} onMouseDown={e=>e.stopPropagation()}><div className="modalHead"><h2>إضافة فرع</h2><button type="button" onClick={()=>setOpen(false)}>×</button></div><div className="formGrid"><label>اسم الفرع<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label><label>كود الفرع<input required value={form.code} onChange={e=>setForm({...form,code:e.target.value.toUpperCase()})}/></label><label>رقم الهاتف<input value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})}/></label><label>مدير الفرع<input value={form.manager_name} onChange={e=>setForm({...form,manager_name:e.target.value})}/></label><label className="wide">عنوان الفرع<input value={form.address} onChange={e=>setForm({...form,address:e.target.value})}/></label><label>الحالة<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option>Active</option><option>Inactive</option></select></label></div><div className="modalActions"><button type="button" className="secondary" onClick={()=>setOpen(false)}>إلغاء</button><button className="primary">حفظ الفرع</button></div></form></div>}
+ {permOpen&&<BranchPermissions branch={permOpen} onClose={()=>setPermOpen(null)} setMessage={setMessage}/>}
+ </section>
+}
+
+function BranchPermissions({branch,onClose,setMessage}){
+ const keys=[['Dashboard','Dashboard'],['Services','الخدمات'],['Employees','الموظفون'],['Attendance','الحضور والانصراف'],['Daily Sales','المبيعات اليومية'],['Tokens','التوكنز'],['Reports','التقارير'],['Notifications','الإشعارات'],['Settings','الإعدادات']];
+ const [p,setP]=useState({}); const [loading,setLoading]=useState(true);
+ useEffect(()=>{fetch(`${API}/branch-permissions/${branch.id}`).then(r=>r.json()).then(d=>{setP(d);setLoading(false)}).catch(()=>setLoading(false))},[branch.id]);
+ const save=async()=>{const r=await fetch(`${API}/branch-permissions/${branch.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});if(r.ok){setMessage(`تم حفظ صلاحيات ${branch.name}.`);onClose()}else setMessage('تعذر حفظ صلاحيات الفرع.')};
+ return <div className="modalBackdrop" onMouseDown={onClose}><div className="modal" onMouseDown={e=>e.stopPropagation()}><div className="modalHead"><h2>صلاحيات فرع: {branch.name}</h2><button type="button" onClick={onClose}>×</button></div><p className="muted">حدد الصفحات التي يستطيع مستخدمو هذا الفرع رؤيتها من القائمة الجانبية.</p>{loading?<div className="empty">جاري تحميل الصلاحيات...</div>:<div className="permissionsGrid">{keys.map(([k,label])=><label key={k} className="permissionItem"><input type="checkbox" checked={p[k]!==false} onChange={e=>setP({...p,[k]:e.target.checked})}/><span>{label}</span></label>)}</div>}<div className="modalActions"><button type="button" className="secondary" onClick={onClose}>إلغاء</button><button type="button" className="primary" onClick={save} disabled={loading}>حفظ الصلاحيات</button></div></div></div>
+}
+
+function BranchRow({branch,onPermissions}){
+ const [x,setX]=useState(null);
+ useEffect(()=>{
+   fetch(`${API}/employees?branch_id=${branch.id}`).then(r=>r.json()).then(e=>setX({e:e.length})).catch(()=>setX({e:0}));
+ },[branch.id]);
+ return <tr><td>{branch.code}</td><td><strong>{branch.name}</strong></td><td>{x?.e??'—'}</td><td>—</td><td>{branch.manager_name||'—'}</td><td><Badge status={branch.status||'Active'}/></td><td><button type="button" className="secondary smallBtn" onClick={onPermissions}>صلاحيات</button></td></tr>
+}
+
+
+function BranchScopeNotice({branchId}){
+ if(branchId)return null;
+ return <div className="panel empty">من فضلك اختر الفرع أولاً لعرض بيانات هذا الفرع.</div>;
+}
+
+function Services({branchId,setMessage}){
+ const [rows,setRows]=useState([]),[open,setOpen]=useState(false),[editing,setEditing]=useState(null),[date,setDate]=useState('');
+ const empty={service_type:'STAMP_NEW',service_reason:'',service_date:new Date().toISOString().slice(0,10),quantity:1,unit_price:'',notes:''};
+ const [form,setForm]=useState(empty);
+ const labels={STAMP_NEW:'ختم جديد',STAMP_RENEW:'ختم تجديد',SIGNATURE_NEW:'توقيع جديد',SIGNATURE_RENEW:'توقيع تجديد',POS:'ماكينة',STAMP_REISSUE:'رايشو ختم',SIGNATURE_REISSUE:'رايشو توقيع'};
+ const serviceUnitPrices={STAMP_NEW:4000};
+ const isReissue=form.service_type==='STAMP_REISSUE'||form.service_type==='SIGNATURE_REISSUE';
+ const load=()=>branchId&&fetch(`${API}/services?branch_id=${branchId}`).then(r=>r.json()).then(setRows).catch(()=>setRows([]));
+ useEffect(()=>{if(branchId){load();fetch(`${API}/dashboard/summary?branch_id=${branchId}`).then(r=>r.json()).then(d=>setSalesToday(Number(d.sales_today||0))).catch(()=>setSalesToday(0))}},[branchId]);
+ const filtered=rows.filter(x=>!date||x.service_date===date);
+ const count=t=>filtered.filter(x=>x.service_type===t).reduce((a,x)=>a+Number(x.quantity||0),0);
+ const save=async e=>{e.preventDefault();const unitPrice=Number(form.unit_price||0); const quantity=Number(form.quantity||1); const payload={...form,branch_id:Number(branchId),employee_id:null,employee_name:null,quantity,unit_price:unitPrice,amount:unitPrice*quantity};const url=editing?`${API}/services/${editing}`:`${API}/services`;const r=await fetch(url,{method:editing?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json().catch(()=>({}));if(r.ok){setOpen(false);setEditing(null);setForm(empty);setMessage(editing?'تم تعديل الخدمة.':'تم تسجيل الخدمة للفرع.');load()}else setMessage(d.detail||'تعذر حفظ الخدمة.')};
+ const edit=x=>{setEditing(x.id);setForm({service_type:x.service_type,service_reason:x.service_reason||'',service_date:x.service_date,quantity:x.quantity||1,unit_price:x.quantity?Number(x.amount||0)/Number(x.quantity||1):0,notes:x.notes||''});setOpen(true)};
+ const remove=async id=>{if(!confirm('هل تريد حذف هذه الخدمة؟'))return;const r=await fetch(`${API}/services/${id}`,{method:'DELETE'});if(r.ok){setMessage('تم حذف الخدمة.');load()}else setMessage('تعذر حذف الخدمة.')};
+ return <section><BranchScopeNotice branchId={branchId}/><div className="attendanceHeader"><div><h2>Services</h2><p>خدمات الختم والتوقيع مرتبطة تلقائياً بـ Daily Sales</p></div><button type="button" className="primary" onClick={()=>{setEditing(null);setForm(empty);setOpen(true)}} disabled={!branchId}>+ تسجيل خدمة</button></div>
+ <div className="stats"><Stat label="ختم جديد" value={count('STAMP_NEW')}/><Stat label="ختم تجديد" value={count('STAMP_RENEW')}/><Stat label="توقيع جديد" value={count('SIGNATURE_NEW')}/><Stat label="توقيع تجديد" value={count('SIGNATURE_RENEW')}/><Stat label="ماكينة" value={count('POS')}/><Stat label="رايشو ختم" value={count('STAMP_REISSUE')}/><Stat label="رايشو توقيع" value={count('SIGNATURE_REISSUE')}/></div>
+ <div className="panel filters"><label>التاريخ<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><button type="button" className="secondary" onClick={()=>setDate('')}>كل التواريخ</button></div>
+ <div className="panel tablePanel"><div className="tableTitle"><h3>سجل خدمات الفرع</h3><span>{filtered.length} عملية</span></div><div className="tableWrap"><table><thead><tr><th>التاريخ</th><th>الموظف</th><th>الخدمة</th><th>الكمية</th><th>سبب الخدمة</th><th>ملاحظات</th><th>إجراءات</th></tr></thead><tbody>{filtered.length?filtered.map(x=><tr key={x.id}><td>{x.service_date}</td><td>{x.employee_name||'—'}</td><td><span className="rolePill">{labels[x.service_type]||x.service_type}</span></td><td>{x.quantity}</td><td>{x.service_reason==='DATA_UPDATE'?'تعديل بيانات':x.service_reason==='LOST'?'بدل فاقد':'—'}</td><td>{x.notes||'—'}</td><td><button type="button" className="secondary smallBtn" onClick={()=>edit(x)}>تعديل</button> <button type="button" className="dangerBtn smallBtn" onClick={()=>remove(x.id)}>حذف</button></td></tr>):<tr><td colSpan="7" className="empty">لا توجد عمليات خدمات.</td></tr>}</tbody></table></div></div>
+ {open&&<div className="modalBackdrop" onMouseDown={()=>setOpen(false)}><form className="modal" onSubmit={save} onMouseDown={e=>e.stopPropagation()}><div className="modalHead"><h2>{editing?'تعديل خدمة':'تسجيل خدمة'}</h2><button type="button" onClick={()=>setOpen(false)}>×</button></div><div className="formGrid"><label>نوع الخدمة<select value={form.service_type} onChange={e=>{const type=e.target.value;setForm({...form,service_type:type,service_reason:(type==='STAMP_REISSUE'||type==='SIGNATURE_REISSUE')?form.service_reason:'',unit_price:serviceUnitPrices[type] ?? form.unit_price})}}><option value="STAMP_NEW">ختم جديد</option><option value="STAMP_RENEW">ختم تجديد</option><option value="SIGNATURE_NEW">توقيع جديد</option><option value="SIGNATURE_RENEW">توقيع تجديد</option><option value="POS">ماكينة</option><option value="STAMP_REISSUE">رايشو ختم</option><option value="SIGNATURE_REISSUE">رايشو توقيع</option></select></label>{isReissue&&<label>سبب الخدمة<select required value={form.service_reason} onChange={e=>setForm({...form,service_reason:e.target.value})}><option value="">اختر السبب</option><option value="DATA_UPDATE">تعديل بيانات</option><option value="LOST">بدل فاقد</option></select></label>}<label>التاريخ<input type="date" required value={form.service_date} onChange={e=>setForm({...form,service_date:e.target.value})}/></label><label>الكمية<input type="number" min="1" required value={form.quantity} onChange={e=>setForm({...form,quantity:e.target.value})}/></label><label>ملاحظات<input value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></label></div><div className="modalActions"><button type="button" className="secondary" onClick={()=>setOpen(false)}>إلغاء</button><button className="primary">{editing?'حفظ التعديل':'حفظ الخدمة'}</button></div></form></div>}</section>
+}
+
+function CentralOverview(){
+ const [data,setData]=useState(null),[start,setStart]=useState(new Date().toISOString().slice(0,8)+'01'),[end,setEnd]=useState(new Date().toISOString().slice(0,10));
+ const load=()=>fetch(`${API}/central/overview?start_date=${start}&end_date=${end}`).then(r=>r.json()).then(setData).catch(()=>setData(null));
+ useEffect(()=>{load()},[]);
+ return <section>
+  <div className="attendanceHeader"><div><h2>Central Operations</h2><p>متابعة التوكنز والمبيعات لكل الفروع من حساب مركزي واحد</p></div></div>
+  <div className="panel filters"><label>من<input type="date" value={start} onChange={e=>setStart(e.target.value)}/></label><label>إلى<input type="date" value={end} onChange={e=>setEnd(e.target.value)}/></label><button type="button" className="secondary" onClick={load}>تحديث</button></div>
+  {data&&<><div className="stats"><Stat label="عدد الفروع" value={data.totals.branches_count}/><Stat label="إجمالي المبيعات" value={`${Number(data.totals.sales_total).toFixed(2)} EGP`}/><Stat label="إجمالي التوكنز" value={data.totals.tokens_total}/><Stat label="إجمالي الخدمات" value={data.totals.services_total||0}/></div>
+  <div className="panel tablePanel"><div className="tableTitle"><h3>ملخص كل الفروع</h3><span>{data.branches.length} فرع</span></div><div className="tableWrap"><table><thead><tr><th>الفرع</th><th>مبيعات الفترة</th><th>مبيعات اليوم</th><th>عدد المبيعات</th><th>توكنز الفترة</th><th>توكنز اليوم</th><th>Issued</th><th>الخدمات</th></tr></thead><tbody>{data.branches.length?data.branches.map(b=><tr key={b.branch_id}><td><strong>{b.branch_name}</strong><small className="muted"> {b.branch_code}</small></td><td><strong>{Number(b.sales_total).toFixed(2)} EGP</strong></td><td>{Number(b.sales_today).toFixed(2)} EGP</td><td>{b.sales_count}</td><td>{b.tokens_total}</td><td>{b.tokens_today}</td><td>{b.tokens_issued}</td><td>{b.services_total||0}</td></tr>):<tr><td colSpan="8" className="empty">لا توجد فروع.</td></tr>}</tbody></table></div></div></>}
+ </section>
+}
+function Dashboard({branchId,user,canViewLateness,setActive}){
+ const [s,setS]=useState(null);
+ const load=()=>branchId&&fetch(`${API}/dashboard/summary?branch_id=${branchId}&user_id=${user?.id||''}`).then(r=>r.json()).then(setS).catch(()=>setS(null));
+ useEffect(()=>{ load(); },[branchId,user?.id]);
+ if(!s)return <section><div className="panel placeholder"><h2>Dashboard</h2><p>جاري تحميل البيانات...</p></div></section>;
+ return <section>
+  <div className="dashboardHero"><div><span>Branch Dashboard</span><h2>نظرة عامة على أداء الفرع</h2><p>بيانات اليوم والشهر الحالي</p></div><div className="liveDot">● Live</div></div>
+  <div className="dashGrid">
+   <DashCard title="الموظفون النشطون" value={s.employees} icon="♙"/>
+   <DashCard title="حضور اليوم" value={s.attendance_today} icon="◷"/>
+   <DashCard title="حاضر" value={s.present_today} icon="✓"/>
+   <DashCard title="غياب" value={s.absent_today} icon="×"/>
+   {canViewLateness&&<DashCard title="متأخر" value={s.late_today} icon="!"/>}
+   <DashCard title="مبيعات اليوم" value={`${s.sales_today.toFixed(2)} EGP`} icon="▤"/>
+   <DashCard title="مبيعات الشهر" value={`${s.sales_month.toFixed(2)} EGP`} icon="▥"/>
+   <DashCard title="عمليات البيع اليوم" value={s.sales_count_today} icon="▣"/>
+   <DashCard title="# Tokens" value={s.tokens_today} icon="▣"/>
+   <DashCard title="Token المنصرف اليوم" value={s.tokens_used_today} icon="◈"/>
+   <DashCard title="# انشلايز" value={s.not_working_tokens_today} icon="◇"/>
+   <DashCard title="ماكينة POS المنصرفة اليوم" value={s.pos_today} icon="▤"/>
+   <DashCard title="ختم جديد" value={s.stamp_new_today} icon="✦"/>
+   <DashCard title="ختم تجديد" value={s.stamp_renew_today} icon="↻"/>
+   <DashCard title="توقيع جديد" value={s.signature_new_today} icon="✎"/>
+   <DashCard title="توقيع تجديد" value={s.signature_renew_today} icon="↻"/>
+  </div>
+  <div className="dashPanels">
+   <div className="panel"><h3>ملخص الحضور</h3><div className="progressRows"><Progress label="حاضر" value={s.present_today} total={Math.max(s.attendance_today,1)}/><Progress label="غياب" value={s.absent_today} total={Math.max(s.attendance_today,1)}/>{canViewLateness&&<Progress label="متأخر" value={s.late_today} total={Math.max(s.attendance_today,1)}/>}</div></div>
+   <div className="panel"><h3>المبيعات</h3><div className="salesBig">{s.sales_today.toFixed(2)} <small>EGP</small></div><p>اليوم</p><div className="salesMonth">{s.sales_month.toFixed(2)} EGP <span>هذا الشهر</span></div></div>
+  </div>
+ </section>
+}
+function DashCard({title,value,icon,onClick}){return <div className={`dashCard ${onClick?'clickableCard':''}`} onClick={onClick} role={onClick?'button':undefined} tabIndex={onClick?0:undefined} onKeyDown={e=>{if(onClick&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onClick()}}}><div className="dashIcon">{icon}</div><div><span>{title}</span><strong>{value}</strong></div></div>}
+function Progress({label,value,total}){const pct=Math.min(100,Math.round(value/total*100));return <div className="progressRow"><div><span>{label}</span><b>{value}</b></div><div className="progress"><i style={{width:`${pct}%`}}/></div></div>}
+
+function Employees({branchId,setMessage}){
+ const [rows,setRows]=useState([]),[branches,setBranches]=useState([]),[open,setOpen]=useState(false),[editing,setEditing]=useState(null),[search,setSearch]=useState('');
+ const [form,setForm]=useState({code:'',name:'',job_title:'',status:'Active',branch_id:branchId?String(branchId):''});
+ const load=()=>branchId&&fetch(`${API}/employees?branch_id=${branchId}`).then(r=>r.json()).then(setRows);
+ useEffect(()=>{load();fetch(`${API}/branches`).then(r=>r.json()).then(setBranches).catch(()=>setBranches([]));},[branchId]);
+ useEffect(()=>{if(!form.branch_id&&branchId)setForm(f=>({...f,branch_id:String(branchId)}));},[branchId]);
+ const openAdd=()=>{setEditing(null);setForm({code:'',name:'',job_title:'',status:'Active',branch_id:branchId?String(branchId):''});setOpen(true)};
+ const openEdit=x=>{setEditing(x);setForm({code:x.code||'',name:x.name||'',job_title:x.job_title||'',status:x.status||'Active',branch_id:x.branch_id?String(x.branch_id):String(branchId||'')});setOpen(true)};
+ const filtered=rows.filter(x=>(x.name+x.code+x.job_title).toLowerCase().includes(search.toLowerCase()));
+ const save=async e=>{e.preventDefault();if(!form.branch_id){setMessage('اختر الفرع أولاً.');return;}const payload={...form,branch_id:Number(form.branch_id)};const url=editing?`${API}/employees/${editing.id}`:`${API}/employees`;const r=await fetch(url,{method:editing?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(r.ok){setOpen(false);setEditing(null);setForm({code:'',name:'',job_title:'',status:'Active',branch_id:branchId?String(branchId):''});setMessage(editing?'تم تعديل الموظف بنجاح.':'تم إضافة الموظف للفرع المحدد بنجاح.');load()}else{const d=await r.json();setMessage(d.detail||'تعذر الحفظ.')}};
+ const remove=async id=>{if(!confirm('حذف الموظف؟'))return;await fetch(`${API}/employees/${id}`,{method:'DELETE'});load()};
+ return <section><BranchScopeNotice branchId={branchId}/><div className="attendanceHeader"><div><h2>Employees</h2><p>إدارة موظفي الفرع الحالي</p></div><button className="primary" onClick={openAdd}>+ إضافة موظف</button></div>
+ <div className="panel filters one"><label>بحث<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="اسم أو كود الموظف..."/></label></div>
+ <div className="panel tablePanel"><div className="tableTitle"><h3>الموظفون</h3><span>{filtered.length} موظف</span></div><div className="tableWrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الوظيفة</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>{filtered.length?filtered.map(x=><tr key={x.id}><td>{x.code}</td><td><strong>{x.name}</strong></td><td>{x.job_title||'—'}</td><td><Badge status={x.status}/></td><td><button className="secondary smallBtn" type="button" onClick={()=>openEdit(x)}>تعديل</button> <button className="danger" type="button" onClick={()=>remove(x.id)}>حذف</button></td></tr>):<tr><td colSpan="5" className="empty">لا يوجد موظفون.</td></tr>}</tbody></table></div></div>
+ {open&&<div className="modalBackdrop" onMouseDown={()=>setOpen(false)}><form className="modal" onSubmit={save} onMouseDown={e=>e.stopPropagation()}><div className="modalHead"><h2>{editing?'تعديل موظف':'إضافة موظف'}</h2><button type="button" onClick={()=>setOpen(false)}>×</button></div><div className="formGrid"><label>كود الموظف<input required value={form.code} onChange={e=>setForm({...form,code:e.target.value})}/></label><label>اسم الموظف<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label><label>الوظيفة<input value={form.job_title} onChange={e=>setForm({...form,job_title:e.target.value})}/></label><label>الفرع<select required value={form.branch_id} onChange={e=>setForm({...form,branch_id:e.target.value})}><option value="">اختر الفرع</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label>الحالة<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option>Active</option><option>Inactive</option></select></label></div><div className="modalActions"><button type="button" className="secondary" onClick={()=>setOpen(false)}>إلغاء</button><button className="primary">{editing?'حفظ التعديل':'حفظ الموظف'}</button></div></form></div>}</section>
+}
+
+function Attendance({branchId,user,canViewLateness,setMessage}){
+ const [employees,setEmployees]=useState([]),[rows,setRows]=useState([]),[leaveRows,setLeaveRows]=useState([]),[schedules,setSchedules]=useState([]),[branchSchedule,setBranchSchedule]=useState({start_time:'09:00',end_time:'17:00',grace_minutes:0}),[exceptionEmployee,setExceptionEmployee]=useState(''),[mode,setMode]=useState(false),[checkoutOpen,setCheckoutOpen]=useState(false),[checkoutEmployee,setCheckoutEmployee]=useState(''),[scheduleOpen,setScheduleOpen]=useState(false),[scheduleLoading,setScheduleLoading]=useState(false),[scheduleError,setScheduleError]=useState(''),[search,setSearch]=useState('');
+ const today=new Date().toISOString().slice(0,10);
+ const [form,setForm]=useState({registration_type:'Attendance',employee_id:'',work_date:today,check_in:'',status:'Present',leave_type:'Casual',leave_status:'Approved',notes:''});
+ const load=()=>{if(!branchId)return;fetch(`${API}/attendance?branch_id=${branchId}&user_id=${user?.id||''}`).then(r=>r.json()).then(setRows).catch(()=>setRows([]));fetch(`${API}/leaves?branch_id=${branchId}`).then(r=>r.json()).then(setLeaveRows).catch(()=>setLeaveRows([]));};
+ const openSchedules=async()=>{if(scheduleOpen){setScheduleOpen(false);return;}setScheduleOpen(true);setScheduleLoading(true);setScheduleError('');try{const [br,ex]=await Promise.all([fetch(`${API}/branch-work-schedule?branch_id=${branchId}&user_id=${user?.id||''}`),fetch(`${API}/work-schedules?branch_id=${branchId}&user_id=${user?.id||''}`)]);const bd=await br.json().catch(()=>({}));const ed=await ex.json().catch(()=>[]);if(!br.ok)throw new Error(bd.detail||'تعذر تحميل موعد الفرع');if(!ex.ok)throw new Error(ed.detail||'تعذر تحميل الاستثناءات');setBranchSchedule({start_time:bd.start_time||'09:00',end_time:bd.end_time||'17:00',grace_minutes:Number(bd.grace_minutes||0)});setSchedules(Array.isArray(ed)?ed:[]);setExceptionEmployee('');}catch(e){setSchedules([]);setScheduleError(e.message||'تعذر تحميل مواعيد العمل');}finally{setScheduleLoading(false);}};
+ useEffect(()=>{if(branchId){load();fetch(`${API}/employees?branch_id=${branchId}`).then(r=>r.json()).then(setEmployees).catch(()=>setEmployees([]));}},[branchId,user?.id,canViewLateness]);
+ const openForm=()=>{setMode(true);setForm({registration_type:'Attendance',employee_id:'',work_date:today,check_in:new Date().toTimeString().slice(0,5),status:'Present',leave_type:'Casual',leave_status:'Approved',notes:''})};
+ const save=async e=>{e.preventDefault();const emp=employees.find(x=>String(x.id)===String(form.employee_id));if(!emp)return setMessage('اختر الموظف.');
+   if(form.registration_type==='Leave'){const payload={branch_id:Number(branchId),employee_id:Number(form.employee_id),employee_name:emp.name,leave_date:form.work_date,leave_type:form.leave_type,status:form.leave_status,notes:form.notes||null};const r=await fetch(`${API}/leaves`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json().catch(()=>({}));if(r.ok){setMode(false);setMessage(form.leave_type==='Annual'?'تم تسجيل الإجازة السنوية بنجاح.':'تم تسجيل الإجازة العارضة بنجاح.');load()}else setMessage(d.detail||'تعذر حفظ الإجازة.');return;}
+   const payload={branch_id:Number(branchId),employee_name:emp.name,work_date:form.work_date,check_in:form.check_in||null,attendance_penalty:0,status:form.registration_type==='Mission'?'Mission':form.status};const r=await fetch(`${API}/attendance/check-in`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json().catch(()=>({}));if(r.ok){setMode(false);setMessage('تم تسجيل الحضور بنجاح.');load()}else setMessage(d.detail||'تعذر حفظ الحضور.');
+ };
+ const checkOut=()=>{setCheckoutEmployee('');setCheckoutOpen(true)};
+ const saveCheckOut=async e=>{e.preventDefault();const emp=employees.find(x=>String(x.id)===String(checkoutEmployee));if(!emp)return setMessage('اختر الموظف أولاً.');const r=await fetch(`${API}/attendance/check-out`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({branch_id:Number(branchId),employee_name:emp.name,work_date:today,check_out:new Date().toTimeString().slice(0,5),departure_penalty:0})});const d=await r.json().catch(()=>({}));if(r.ok){setCheckoutOpen(false);setCheckoutEmployee('');setMessage('تم تسجيل الانصراف بنجاح.');load()}else setMessage(d.detail||'تعذر تسجيل الانصراف.');};
+ const saveBranchSchedule=async()=>{const r=await fetch(`${API}/branch-work-schedule?user_id=${user?.id||''}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({branch_id:Number(branchId),...branchSchedule,grace_minutes:Number(branchSchedule.grace_minutes||0)})});const d=await r.json().catch(()=>({}));if(r.ok){setMessage('تم حفظ مواعيد الفرع العامة.');load();}else setMessage(d.detail||'تعذر حفظ مواعيد الفرع.');};
+ const selectedException=schedules.find(x=>String(x.employee_id)===String(exceptionEmployee));
+ const selectException=id=>{setExceptionEmployee(id);if(id){const x=schedules.find(a=>String(a.employee_id)===String(id));if(x)setSchedules(schedules.map(a=>a.employee_id===x.employee_id?x:a));}};
+ const saveException=async()=>{const x=schedules.find(a=>String(a.employee_id)===String(exceptionEmployee));if(!x)return setMessage('اختر موظفًا للاستثناء.');const r=await fetch(`${API}/work-schedules/${x.employee_id}?user_id=${user?.id||''}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({start_time:x.start_time,end_time:x.end_time,grace_minutes:Number(x.grace_minutes||0)})});const d=await r.json().catch(()=>({}));if(r.ok){setMessage(`تم حفظ الاستثناء للموظف ${x.employee_name}.`);setSchedules(schedules.map(s=>s.employee_id===x.employee_id?x:s));load();}else setMessage(d.detail||'تعذر حفظ الاستثناء.');};
+ const resetException=async()=>{if(!exceptionEmployee)return;const emp=employees.find(e=>String(e.id)===String(exceptionEmployee));if(!confirm(`إلغاء استثناء ${emp?.name||'الموظف'} وإعادته لموعد الفرع العام؟`))return;const r=await fetch(`${API}/work-schedules/${exceptionEmployee}?user_id=${user?.id||''}`,{method:'DELETE'});const d=await r.json().catch(()=>({}));if(r.ok){setSchedules(schedules.filter(s=>String(s.employee_id)!==String(exceptionEmployee)));setExceptionEmployee('');setMessage('تم إلغاء الاستثناء وإعادة الموظف لموعد الفرع العام.');load();}else setMessage(d.detail||'تعذر إلغاء الاستثناء.');};
+ const updateException=(field,value)=>{setSchedules(schedules.map(x=>String(x.employee_id)===String(exceptionEmployee)?{...x,[field]:value}:x));};
+ const filtered=rows.filter(x=>(x.employee_name||'').toLowerCase().includes(search.toLowerCase()));const filteredLeaves=leaveRows.filter(x=>(x.employee_name||'').toLowerCase().includes(search.toLowerCase()));
+ return <section><BranchScopeNotice branchId={branchId}/>
+  <div className="attendanceHeader"><div><h2>Attendance Management</h2><p>الحضور والانصراف والإجازات في شاشة واحدة</p></div><div className="attendanceActions"><button type="button" className="primary" onClick={openForm}>+ تسجيل حضور / إجازة</button><button type="button" className="exitButton" onClick={checkOut}>↪ تسجيل انصراف</button><button type="button" className="secondary scheduleButton" onClick={openSchedules}>⚙ مواعيد العمل</button></div></div>
+  <div className="stats"><Stat label="إجمالي سجلات الحضور" value={rows.length}/><Stat label="حاضر" value={rows.filter(x=>x.status==='Present').length}/><Stat label="غياب" value={rows.filter(x=>x.status==='Absent').length}/><Stat label="مأمورية" value={rows.filter(x=>x.status==='Mission').length}/>{canViewLateness&&<Stat label="متأخر" value={rows.filter(x=>x.status==='Late').length}/>}<Stat label="إجازة عارضة" value={leaveRows.filter(x=>x.leave_type==='Casual').length}/><Stat label="إجازة سنوية" value={leaveRows.filter(x=>x.leave_type==='Annual').length}/></div>
+  <div className="panel filters one"><label>بحث عن موظف<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="اسم الموظف..."/></label></div>
+  <div className="panel tablePanel"><div className="tableTitle"><h3>سجل الحضور والانصراف</h3><span>{filtered.length} سجل</span></div><div className="tableWrap"><table><thead><tr><th>الموظف</th><th>التاريخ</th><th>الدخول</th><th>الخروج</th><th>الحالة</th>{canViewLateness&&<th>دقائق التأخير</th>}</tr></thead><tbody>{filtered.length?filtered.map(r=><tr key={r.id}><td><strong>{r.employee_name}</strong></td><td>{r.work_date}</td><td>{r.check_in||'—'}</td><td>{r.check_out||'—'}</td><td><Badge status={r.status}/></td>{canViewLateness&&<td>{r.late_minutes||0} دقيقة</td>}</tr>):<tr><td colSpan={canViewLateness?6:5} className="empty">لا توجد سجلات حضور.</td></tr>}</tbody></table></div></div>
+  {scheduleOpen&&<div className="modalBackdrop scheduleBackdrop" onMouseDown={()=>setScheduleOpen(false)}><div className="modal scheduleModal" onMouseDown={e=>e.stopPropagation()}><div className="modalHead"><div><h2>مواعيد العمل</h2><p className="muted">حدد موعدًا عامًا للفرع، وأضف استثناءات فقط للموظفين الذين يعملون بشفت مختلف.</p></div><button type="button" onClick={()=>setScheduleOpen(false)}>×</button></div>{scheduleLoading?<div className="empty">جاري تحميل مواعيد العمل...</div>:scheduleError?<div className="loginError">{scheduleError}</div>:<><div className="panel" style={{marginBottom:16}}><div className="tableTitle"><h3>الموعد العام للفرع</h3><span>كل موظفي الفرع</span></div><div className="formGrid"><label>بداية العمل<input type="time" value={branchSchedule.start_time} onChange={e=>setBranchSchedule({...branchSchedule,start_time:e.target.value})}/></label><label>نهاية العمل<input type="time" value={branchSchedule.end_time} onChange={e=>setBranchSchedule({...branchSchedule,end_time:e.target.value})}/></label><label>السماح بالتأخير بالدقائق<input type="number" min="0" value={branchSchedule.grace_minutes} onChange={e=>setBranchSchedule({...branchSchedule,grace_minutes:e.target.value})}/></label></div><div className="modalActions"><button type="button" className="primary" onClick={saveBranchSchedule}>حفظ موعد الفرع</button></div></div><div className="panel"><div className="tableTitle"><h3>استثناء موظف</h3><span>يطبق على الموظف المختار فقط</span></div><label>الموظف<select value={exceptionEmployee} onChange={e=>selectException(e.target.value)}><option value="">اختر موظفًا لتعديل موعده</option>{employees.filter(x=>x.status==='Active').map(e=><option value={e.id} key={e.id}>{e.code} — {e.name}{schedules.some(s=>s.employee_id===e.id)?' — استثناء':''}</option>)}</select></label>{selectedException?<><div className="formGrid" style={{marginTop:14}}><label>بداية الشفت<input type="time" value={selectedException.start_time} onChange={e=>updateException('start_time',e.target.value)}/></label><label>نهاية الشفت<input type="time" value={selectedException.end_time} onChange={e=>updateException('end_time',e.target.value)}/></label><label>السماح بالدقائق<input type="number" min="0" value={selectedException.grace_minutes} onChange={e=>updateException('grace_minutes',e.target.value)}/></label></div><div className="modalActions"><button type="button" className="primary" onClick={saveException}>حفظ الاستثناء</button><button type="button" className="secondary" onClick={resetException}>إلغاء الاستثناء وإرجاعه للفرع</button></div></>:<div className="scheduleEmpty"><strong>لا يوجد استثناء محدد.</strong><span>اختَر موظفًا فقط إذا كان له شفت مختلف عن موعد الفرع العام.</span></div></div></>}<div className="modalActions"><button type="button" className="secondary" onClick={()=>setScheduleOpen(false)}>إغلاق</button></div></div></div>}
+  <div className="panel tablePanel"><div className="tableTitle"><h3>سجل الإجازات</h3><span>{filteredLeaves.length} إجازة</span></div><div className="tableWrap"><table><thead><tr><th>التاريخ</th><th>الموظف</th><th>نوع الإجازة</th><th>الحالة</th><th>ملاحظات</th></tr></thead><tbody>{filteredLeaves.length?filteredLeaves.map(r=><tr key={`l-${r.id}`}><td>{r.leave_date}</td><td><strong>{r.employee_name}</strong></td><td>{r.leave_type==='Annual'?'سنوية':'عارضة'}</td><td><Badge status={r.status}/></td><td>{r.notes||'—'}</td></tr>):<tr><td colSpan="5" className="empty">لا توجد إجازات.</td></tr>}</tbody></table></div></div>
+  {checkoutOpen&&<div className="modalBackdrop" onMouseDown={()=>setCheckoutOpen(false)}><form className="modal" onSubmit={saveCheckOut} onMouseDown={e=>e.stopPropagation()}><div className="modalHead"><h2>تسجيل انصراف</h2><button type="button" onClick={()=>setCheckoutOpen(false)}>×</button></div><div className="formGrid"><label className="wide">الموظف<select required value={checkoutEmployee} onChange={e=>setCheckoutEmployee(e.target.value)}><option value="">اختر الموظف</option>{employees.filter(x=>x.status==='Active').map(x=><option value={x.id} key={x.id}>{x.code} — {x.name}</option>)}</select></label></div><div className="modalActions"><button type="button" className="secondary" onClick={()=>setCheckoutOpen(false)}>إلغاء</button><button className="primary" disabled={!checkoutEmployee}>تسجيل الانصراف</button></div></form></div>}
+  {mode&&<div className="modalBackdrop" onMouseDown={()=>setMode(false)}><form className="modal" onSubmit={save} onMouseDown={e=>e.stopPropagation()}><div className="modalHead"><h2>تسجيل حضور / إجازة</h2><button type="button" onClick={()=>setMode(false)}>×</button></div>{employees.length?<div className="formGrid"><label>نوع التسجيل<select value={form.registration_type} onChange={e=>setForm({...form,registration_type:e.target.value})}><option value="Attendance">حضور</option><option value="Mission">مأمورية</option><option value="Leave">إجازة</option></select></label><label>الموظف<select required value={form.employee_id} onChange={e=>setForm({...form,employee_id:e.target.value})}><option value="">اختر الموظف</option>{employees.filter(x=>x.status==='Active').map(x=><option value={x.id} key={x.id}>{x.code} — {x.name}</option>)}</select></label><label>التاريخ<input type="date" required value={form.work_date} onChange={e=>setForm({...form,work_date:e.target.value})}/></label>{form.registration_type!=='Leave'?<><label>وقت الحضور<input type="time" required value={form.check_in} onChange={e=>setForm({...form,check_in:e.target.value})}/></label><label>الحالة<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option value="Present">حاضر</option><option value="Late">متأخر</option><option value="Absent">غائب</option><option value="Mission">مأمورية</option></select></label></>:<><label>نوع الإجازة<select value={form.leave_type} onChange={e=>setForm({...form,leave_type:e.target.value})}><option value="Casual">إجازة عارضة</option><option value="Annual">إجازة سنوية</option></select></label><label>الحالة<select value={form.leave_status} onChange={e=>setForm({...form,leave_status:e.target.value})}><option value="Approved">مقبولة</option><option value="Pending">معلقة</option><option value="Rejected">مرفوضة</option></select></label><label className="wide">ملاحظات<input value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} placeholder="اختياري"/></label></>}</div>:<div className="empty">لا يوجد موظفون في هذا الفرع. أضف موظفًا أولاً.</div>}<div className="modalActions"><button type="button" className="secondary" onClick={()=>setMode(false)}>إلغاء</button><button className="primary" disabled={!employees.length}>حفظ</button></div></form></div>}
+ </section>
+}
+function DailySales({branchId,setMessage}){
+ const [rows,setRows]=useState([]),[employees,setEmployees]=useState([]),[open,setOpen]=useState(false),[search,setSearch]=useState(''),[date,setDate]=useState('');
+ const [form,setForm]=useState({employee_id:'',sale_date:new Date().toISOString().slice(0,10),cash_amount:'',visa_amount:'',notes:''});
+ const load=()=>{
+   if(!branchId)return;
+   fetch(`${API}/sales?branch_id=${branchId}`)
+     .then(r=>r.json())
+     .then(setRows)
+     .catch(()=>{});
+ };
+ useEffect(()=>{
+   if(!branchId)return;
+   load();
+   fetch(`${API}/employees?branch_id=${branchId}`).then(r=>r.json()).then(setEmployees).catch(()=>setEmployees([]));
+
+   // Live Daily Sales: refresh the data automatically every second.
+   const timer=setInterval(load,1000);
+   return()=>clearInterval(timer);
+ },[branchId]);
+ const filtered=rows.filter(x=>{
+   const emp=employees.find(e=>e.id===x.employee_id);
+   const text=(emp?.name||'').toLowerCase();
+   return (!search||text.includes(search.toLowerCase()))&&(!date||x.sale_date===date);
+ });
+ const total=filtered.reduce((s,x)=>s+(Number(x.amount)||0),0);
+ const totalCash=filtered.reduce((s,x)=>s+(Number(x.cash_amount)||0),0);
+ const totalVisa=filtered.reduce((s,x)=>s+(Number(x.visa_amount)||0),0);
+ const save=async e=>{
+   e.preventDefault();
+   const cash=Math.max(0,Number(form.cash_amount||0));
+   const visa=Math.max(0,Number(form.visa_amount||0));
+   const amount=Number((cash+visa).toFixed(2));
+   if(amount<=0)return setMessage('أدخل قيمة الكاش أو الفيزا.');
+   const r=await fetch(`${API}/sales`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...form,branch_id:Number(branchId),employee_id:form.employee_id?Number(form.employee_id):null,amount,cash_amount:cash,visa_amount:visa})});
+   if(r.ok){setOpen(false);setForm({...form,cash_amount:'',visa_amount:'',notes:''});setMessage('تم تسجيل المبيعات بنجاح.');load()}else setMessage('تعذر حفظ عملية البيع.');
+ };
+ return <section><BranchScopeNotice branchId={branchId}/>
+  <div className="attendanceHeader"><div><h2>Daily Sales</h2><p>تسجيل ومتابعة المبيعات اليومية للفرع</p></div><button className="primary" onClick={()=>setOpen(true)}>+ تسجيل بيع</button></div>
+  <div className="stats"><Stat label="عدد العمليات" value={filtered.length}/><Stat label="إجمالي المبيعات" value={`${total.toFixed(2)} EGP`}/><Stat label="إجمالي الكاش" value={`${totalCash.toFixed(2)} EGP`}/><Stat label="إجمالي الفيزا" value={`${totalVisa.toFixed(2)} EGP`}/><Stat label="الفرع" value={branchId?'نشط':'—'}/></div>
+  <div className="panel filters"><label>بحث بالموظف<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="اسم الموظف..."/></label><label>التاريخ<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><button className="secondary" onClick={()=>{setSearch('');setDate('')}}>مسح الفلاتر</button></div>
+  <div className="panel tablePanel"><div className="tableTitle"><h3>سجل المبيعات</h3><span>{filtered.length} عملية</span></div><div className="tableWrap"><table><thead><tr><th>التاريخ</th><th>الموظف</th><th>الكاش</th><th>الفيزا</th><th>الإجمالي</th><th>ملاحظات</th></tr></thead><tbody>{filtered.length?filtered.map(x=>{const emp=employees.find(e=>e.id===x.employee_id);return <tr key={x.id}><td>{x.sale_date}</td><td>{emp?.name||'غير محدد'}</td><td>{Number(x.cash_amount||0).toFixed(2)} EGP</td><td>{Number(x.visa_amount||0).toFixed(2)} EGP</td><td><strong>{Number(x.amount).toFixed(2)} EGP</strong></td><td>{x.notes||'—'}</td></tr>}):<tr><td colSpan="6" className="empty">لا توجد عمليات مبيعات.</td></tr>}</tbody></table></div></div>
+  {open&&<div className="modalBackdrop" onMouseDown={()=>setOpen(false)}><form className="modal" onSubmit={save} onMouseDown={e=>e.stopPropagation()}><div className="modalHead"><h2>تسجيل عملية بيع</h2><button type="button" onClick={()=>setOpen(false)}>×</button></div>
+   <div className="formGrid"><label>الموظف<select value={form.employee_id} onChange={e=>setForm({...form,employee_id:e.target.value})}><option value="">غير محدد</option>{employees.filter(x=>x.status==='Active').map(x=><option key={x.id} value={x.id}>{x.code} — {x.name}</option>)}</select></label>
+   <label>التاريخ<input type="date" required value={form.sale_date} onChange={e=>setForm({...form,sale_date:e.target.value})}/></label>
+   <label>الكاش<input type="number" min="0" step="0.01" value={form.cash_amount} onChange={e=>setForm({...form,cash_amount:e.target.value})}/></label>
+   <label>الفيزا<input type="number" min="0" step="0.01" value={form.visa_amount} onChange={e=>setForm({...form,visa_amount:e.target.value})}/></label>
+   <label>إجمالي البيع<input type="number" value={(Number(form.cash_amount||0)+Number(form.visa_amount||0)).toFixed(2)} readOnly/></label>
+   <label>ملاحظات<input value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} placeholder="اختياري"/></label></div>
+   <div className="modalActions"><button type="button" className="secondary" onClick={()=>setOpen(false)}>إلغاء</button><button className="primary">حفظ البيع</button></div>
+  </form></div>}
+ </section>
+}
+
+
+function Tokens({branchId,setMessage,setActive}){
+ const [rows,setRows]=useState([]),[employees,setEmployees]=useState([]),[open,setOpen]=useState(false),[editing,setEditing]=useState(null),[mode,setMode]=useState('add'),[date,setDate]=useState(''),[salesToday,setSalesToday]=useState(0);
+ const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+ const makeEmpty=(status='Issued',condition='WORKING')=>({token_type:condition,token_date:today(),employee_name:'',employee_id:'',status,quantity:1});
+ const [form,setForm]=useState(makeEmpty('Issued','WORKING'));
+ const load=()=>branchId&&fetch(`${API}/tokens?branch_id=${branchId}`).then(r=>r.json()).then(setRows).catch(()=>setRows([]));
+ useEffect(()=>{if(branchId){load();fetch(`${API}/dashboard/summary?branch_id=${branchId}`).then(r=>r.json()).then(d=>setSalesToday(Number(d.sales_today||0))).catch(()=>setSalesToday(0))}},[branchId]);
+ const filtered=rows.filter(x=>!date||x.token_date===date);
+ const tokenValue=x=>Math.max(0,Number(x.quantity||0));
+ // الرصيد القابل للصرف يعتمد على كل رصيد الفرع، وليس فلتر التاريخ المعروض في الجدول.
+ const balanceRows=rows;
+ const issuedWorking=balanceRows.filter(x=>x.status==='Issued' && x.token_type==='WORKING').reduce((a,x)=>a+tokenValue(x),0);
+ const issuedNotWorking=balanceRows.filter(x=>x.status==='Issued' && (x.token_type==='NOT_WORKING' || x.token_type==='REISSUE')).reduce((a,x)=>a+tokenValue(x),0);
+ const reissue=balanceRows.filter(x=>String(x.token_number||'').startsWith('REISSUE-')).reduce((a,x)=>a+tokenValue(x),0);
+ const used=balanceRows.filter(x=>x.status==='Used' && x.token_type==='WORKING' && !String(x.token_number||'').startsWith('REISSUE-')).reduce((a,x)=>a+tokenValue(x),0);
+ const cancelled=balanceRows.filter(x=>x.status==='Cancelled' && x.token_type==='WORKING').reduce((a,x)=>a+tokenValue(x),0);
+ const total=Math.max(0,issuedWorking-used-cancelled);
+ const actualBalance=Math.max(0,issuedWorking+issuedNotWorking-used-cancelled);
+ const posIssued=balanceRows.filter(x=>x.status==='Issued' && x.token_type==='POS').reduce((a,x)=>a+tokenValue(x),0);
+ const posUsed=balanceRows.filter(x=>x.status==='Used' && x.token_type==='POS').reduce((a,x)=>a+tokenValue(x),0);
+ const posCancelled=balanceRows.filter(x=>x.status==='Cancelled' && x.token_type==='POS').reduce((a,x)=>a+tokenValue(x),0);
+ const posTotal=Math.max(0,posIssued-posUsed-posCancelled);
+ const openAdd=()=>{setEditing(null);setMode('add');setForm(makeEmpty('Issued','WORKING'));setOpen(true)};
+ const openUsed=()=>{setEditing(null);setMode('used');setForm({...makeEmpty('Used','WORKING'),token_number:''});setOpen(true)};
+ const save=async e=>{
+   e.preventDefault();
+   const qty=Math.max(1,Number(form.quantity||1));
+   if(mode==='used' && !editing && form.token_type==='REISSUE' && qty>total){setMessage(`المتاح من التوكينات ${total} فقط، والرايشو يحتاج ${qty}.`);return;}
+   if(mode==='used' && !editing && form.token_type==='WORKING' && qty>total){setMessage(`المتاح من التوكينات ${total} فقط.`);return;}
+   const emp=employees.find(x=>String(x.id)===String(form.employee_id));
+   const employee_name=form.employee_id?emp?.name:form.employee_name;
+   const isReissue=mode==='used' && !editing && form.token_type==='REISSUE';
+   const fixedStatus=editing?form.status:(isReissue?'Issued':(mode==='used'?'Used':'Issued'));
+   const tokenType=isReissue?'NOT_WORKING':(mode==='used'?(form.token_type||'WORKING'):(form.token_type||'WORKING'));
+   const payload={...form,branch_id:Number(branchId),employee_name:employee_name||'',quantity:qty,status:fixedStatus,token_type:tokenType,token_number:isReissue?`REISSUE-MANUAL-${Date.now()}`:(form.token_number||'')};
+   const url=editing?`${API}/tokens/${editing}`:`${API}/tokens`;
+   const r=await fetch(url,{method:editing?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+   const d=await r.json().catch(()=>({}));
+   if(r.ok){setOpen(false);setEditing(null);setMode('add');setForm(makeEmpty('Issued','WORKING'));setMessage(editing?'تم تعديل العملية.':isReissue?`تم رايشو ${qty} Token وتحويلها إلى Anshlaiz.`:fixedStatus==='Used'?(tokenType==='POS'?`تم صرف ${qty} ماكينة POS.`:`تم صرف ${qty} توكن.`):`تمت إضافة ${qty} ${tokenType==='POS'?'ماكينة POS':'توكن'}.`);load()}
+   else setMessage(d.detail||'تعذر حفظ التوكن.');
+ };
+ const edit=x=>{
+   setEditing(x.id);setMode(x.status==='Used'?'used':'add');
+   const emp=employees.find(e=>e.name===x.employee_name);
+   setForm({token_type:(x.token_type==='POS'?'POS':(x.token_type==='NOT_WORKING'||x.token_type==='REISSUE'?'NOT_WORKING':'WORKING')),token_date:x.token_date,employee_name:x.employee_name||'',employee_id:emp?.id||'',status:x.status||'Issued',quantity:x.quantity||1});
+   setOpen(true);
+ };
+ const remove=async id=>{if(!confirm('هل تريد حذف هذا التوكن؟'))return;const r=await fetch(`${API}/tokens/${id}`,{method:'DELETE'});if(r.ok){setMessage('تم حذف التوكن.');load()}else setMessage('تعذر حذف التوكن.')};
+ const conditionLabel=x=>String(x.token_number||'').startsWith('REISSUE-')?'رايشو':x.status==='Used'?'منصرف':x.status==='Cancelled'?'ملغي':x.token_type==='NOT_WORKING'?'انشلايز':x.token_type==='POS'?'ماكينة POS':'توكين';
+ return <section><BranchScopeNotice branchId={branchId}/><div className="attendanceHeader"><div><h2>Tokens</h2><p>إدارة التوكنات للفرع الحالي</p></div><div style={{display:'flex',gap:8}}><button type="button" className="primary" onClick={openAdd} disabled={!branchId}>+ إضافة Token</button><button type="button" className="secondary" onClick={openUsed} disabled={!branchId}>↗ توكن منصرف</button></div></div>
+ <div className="stats"><Stat label="Tokens" value={issuedWorking}/><Stat label="انشلايز" value={issuedNotWorking}/><Stat label="الرصيد الفعلي للفرع" value={actualBalance}/><Stat label="التوكن المنصرف" value={used}/><Stat label="رايشو" value={reissue}/><Stat label="ماكينة POS" value={posTotal}/></div>
+ <div className="panel filters"><label>التاريخ<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><button type="button" className="secondary" onClick={()=>setDate('')}>كل التواريخ</button></div>
+ <div className="panel tablePanel"><div className="tableTitle"><h3>سجل التوكنز</h3><span>{filtered.length} عملية</span></div><div className="tableWrap"><table><thead><tr><th>النوع</th><th>التاريخ</th><th>الموظف</th><th>الكمية</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>{filtered.length?filtered.map(x=><tr key={x.id}><td>{conditionLabel(x)}</td><td>{x.token_date}</td><td>{x.employee_name||'—'}</td><td>{x.quantity||1}</td><td><Badge status={x.status}/></td><td><button type="button" className="secondary smallBtn" onClick={()=>edit(x)}>تعديل</button> <button type="button" className="dangerBtn smallBtn" onClick={()=>remove(x.id)}>حذف</button></td></tr>):<tr><td colSpan="6" className="empty">لا توجد توكنز.</td></tr>}</tbody></table></div></div>
+ {open&&<div className="modalBackdrop" onMouseDown={()=>setOpen(false)}><form className="modal" onSubmit={save} onMouseDown={e=>e.stopPropagation()}><div className="modalHead"><h2>{editing?'تعديل Token':mode==='used'?'تسجيل توكن منصرف':'إضافة Token'}</h2><button type="button" onClick={()=>setOpen(false)}>×</button></div><div className="formGrid">
+ {mode==='add'&&!editing&&<label>حالة التوكن<select value={form.token_type} onChange={e=>setForm({...form,token_type:e.target.value})}><option value="WORKING">توكين</option><option value="NOT_WORKING">انشلايز</option><option value="POS">ماكينة POS</option></select></label>}
+ {editing&&<label>حالة التوكن<select value={form.token_type} disabled={form.status==='Used'} onChange={e=>setForm({...form,token_type:e.target.value})}><option value="WORKING">توكين</option><option value="NOT_WORKING">انشلايز</option><option value="POS">ماكينة POS</option></select></label>}
+ <label>التاريخ<input type="date" required value={form.token_date} onChange={e=>setForm({...form,token_date:e.target.value})}/></label><label>الموظف<select value={form.employee_id||''} onChange={e=>setForm({...form,employee_id:e.target.value})}><option value="">غير محدد</option>{employees.filter(x=>x.status==='Active').map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>الكمية<input type="number" min="1" step="1" required value={form.quantity} onChange={e=>setForm({...form,quantity:e.target.value})}/></label>{mode==='used'&&!editing&&<><label>نوع المنصرف<select value={form.token_type} onChange={e=>setForm({...form,token_type:e.target.value})}><option value="REISSUE">رايشو</option><option value="WORKING">Token</option><option value="POS">ماكينة POS</option></select></label><div className="muted" style={{gridColumn:'1/-1'}}>المتاح من Tokens الآن: <strong>{total}</strong> — الرايشو ينقل Token من Tokens إلى Anshlaiz، وماكينة POS لا تؤثر على رصيد Tokens.</div></>}{editing&&<label>الحالة<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option>Issued</option><option>Used</option><option>Cancelled</option></select></label>}</div><div className="modalActions"><button type="button" className="secondary" onClick={()=>setOpen(false)}>إلغاء</button><button className="primary">{editing?'حفظ التعديل':mode==='used'?'حفظ التوكن المنصرف':'حفظ الإضافة'}</button></div></form></div>}</section>
+}
+
+function Reports({branchId,user,canViewLateness}){
+ const [start,setStart]=useState(new Date().toISOString().slice(0,8)+'01'),[end,setEnd]=useState(new Date().toISOString().slice(0,10)),[r,setR]=useState(null),[reportType,setReportType]=useState('branch'),[branchSales,setBranchSales]=useState(null);
+ const canViewBranchSales=user?.role==='Admin'||user?.role==='Manager';
+ const load=()=>{
+   if(reportType==='branches-sales'&&canViewBranchSales){
+     fetch(`${API}/reports/branches-sales?start_date=${start}&end_date=${end}&user_id=${user?.id||''}`).then(x=>x.json()).then(setBranchSales).catch(()=>setBranchSales(null));
+     return;
+   }
+   branchId&&fetch(`${API}/reports/summary?branch_id=${branchId}&start_date=${start}&end_date=${end}&user_id=${user?.id||''}`).then(x=>x.json()).then(setR);
+ };
+ useEffect(()=>{load();},[branchId,user?.id,reportType]);
+ const exportCSV=()=>{
+   if(reportType==='branches-sales'&&branchSales){
+     const lines=[['Branch','Sales Total EGP','Cash EGP','Visa EGP','Sales Count'],...branchSales.branches.map(x=>[x.branch_name,x.sales_total,x.cash_total,x.visa_total,x.sales_count]),['TOTAL',branchSales.totals.sales_total,branchSales.totals.cash_total,branchSales.totals.visa_total,branchSales.totals.sales_count]];
+     const csv=lines.map(x=>x.join(',')).join('\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='egypt-trust-branch-sales.csv';a.click();URL.revokeObjectURL(a.href);return;
+   }
+   if(!r)return;const lines=[['Report','Value'],['Period',`${start} to ${end}`],['Attendance Total',r.attendance_total],['Attendance Penalties',r.attendance_penalties_total],['Departure Penalties',r.departure_penalties_total],['Total Penalties',r.penalties_total],['Present',r.present],['Absent',r.absent],...(canViewLateness?[['Late',r.late],['Late Minutes',r.late_minutes_total||0]]:[]),['Leave',r.leave],['Casual Leave',r.casual_leave||0],['Annual Leave',r.annual_leave||0],['Sales Total EGP',r.sales_total],['Sales Count',r.sales_count],['Tokens Count',r.tokens_count],['Tokens Issued',r.tokens_issued]];const csv=lines.map(x=>x.join(',')).join('\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='egypt-trust-report.csv';a.click();URL.revokeObjectURL(a.href);
+ };
+ return <section><div className="attendanceHeader"><div><h2>Reports</h2><p>تقارير الحضور والمبيعات والتوكنز</p></div><button className="primary" onClick={exportCSV} disabled={reportType==='branches-sales'?!branchSales:!r}>Export CSV</button></div>
+ <div className="panel filters"><label>نوع التقرير<select value={reportType} onChange={e=>{setReportType(e.target.value);setR(null);setBranchSales(null)}}><option value="branch">تقرير الفرع الحالي</option>{canViewBranchSales&&<option value="branches-sales">مبيعات الفروع</option>}</select></label><label>من<input type="date" value={start} onChange={e=>setStart(e.target.value)}/></label><label>إلى<input type="date" value={end} onChange={e=>setEnd(e.target.value)}/></label><button className="secondary" onClick={load}>تحديث التقرير</button></div>
+ {reportType==='branches-sales'&&canViewBranchSales&&branchSales&&<><div className="stats"><Stat label="إجمالي مبيعات الفروع" value={`${Number(branchSales.totals.sales_total).toFixed(2)} EGP`}/><Stat label="إجمالي الكاش" value={`${Number(branchSales.totals.cash_total).toFixed(2)} EGP`}/><Stat label="إجمالي الفيزا" value={`${Number(branchSales.totals.visa_total).toFixed(2)} EGP`}/><Stat label="عدد عمليات البيع" value={branchSales.totals.sales_count}/></div><div className="panel tablePanel"><div className="tableTitle"><h3>مبيعات كل الفروع</h3><span>{branchSales.branches.length} فرع</span></div><div className="tableWrap"><table><thead><tr><th>الفرع</th><th>إجمالي المبيعات</th><th>الكاش</th><th>الفيزا</th><th>عدد العمليات</th></tr></thead><tbody>{branchSales.branches.length?branchSales.branches.map(x=><tr key={x.branch_id}><td><strong>{x.branch_name}</strong><small className="muted"> {x.branch_code}</small></td><td><strong>{Number(x.sales_total).toFixed(2)} EGP</strong></td><td>{Number(x.cash_total).toFixed(2)} EGP</td><td>{Number(x.visa_total).toFixed(2)} EGP</td><td>{x.sales_count}</td></tr>):<tr><td colSpan="5" className="empty">لا توجد مبيعات في الفترة المحددة.</td></tr>}</tbody></table></div></div></>}
+ {reportType==='branch'&&r&&<div className="dashGrid"><DashCard title="سجلات الحضور" value={r.attendance_total} icon="◷"/><DashCard title="حاضر" value={r.present} icon="✓"/><DashCard title="غياب" value={r.absent} icon="×"/>{canViewLateness&&<><DashCard title="تأخير" value={r.late} icon="!"/><DashCard title="إجمالي دقائق التأخير" value={`${r.late_minutes_total||0} دقيقة`} icon="⏱"/></>}<DashCard title="المبيعات" value={`${r.sales_total.toFixed(2)} EGP`} icon="▤"/><DashCard title="إجازات" value={r.leave} icon="L"/><DashCard title="إجازة عارضة" value={r.casual_leave||0} icon="☷"/><DashCard title="إجازة سنوية" value={r.annual_leave||0} icon="A"/><DashCard title="جزاء الحضور" value={`${r.attendance_penalties_total.toFixed(2)} EGP`} icon="↘"/><DashCard title="جزاء الانصراف" value={`${r.departure_penalties_total.toFixed(2)} EGP`} icon="↗"/><DashCard title="عمليات البيع" value={r.sales_count} icon="▥"/><DashCard title="التوكنز" value={r.tokens_count} icon="▣"/></div>}
+ </section>
+}
+
+function Settings({user,setMessage}){
+ const [settings,setSettings]=useState({company_name:'',system_name:'',currency:'EGP',timezone:'Africa/Cairo'}),[info,setInfo]=useState(null),[saving,setSaving]=useState(false),[restoring,setRestoring]=useState(false);
+ const load=async()=>{try{const [a,b]=await Promise.all([fetch(`${API}/settings`),fetch(`${API}/database/info`)]);setSettings(await a.json());setInfo(await b.json())}catch(e){setMessage('تعذر تحميل إعدادات النظام.')}};
+ useEffect(()=>{load()},[]);
+ const save=async()=>{setSaving(true);try{const r=await fetch(`${API}/settings`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});if(!r.ok)throw new Error();setSettings(await r.json());setMessage('تم حفظ الإعدادات.')}catch(e){setMessage('تعذر حفظ الإعدادات.')}finally{setSaving(false)}};
+ const backup=()=>{window.location.href=`${API}/database/backup`;setMessage('بدأ تنزيل النسخة الاحتياطية.')};
+ const restore=async e=>{const file=e.target.files?.[0];if(!file)return;if(!confirm('سيتم استبدال قاعدة البيانات الحالية بالنسخة المختارة. هل تريد المتابعة؟')){e.target.value='';return}setRestoring(true);try{const fd=new FormData();fd.append('file',file);const r=await fetch(`${API}/database/restore`,{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Restore failed');setMessage(d.message);setTimeout(()=>window.location.reload(),1200)}catch(err){setMessage(err.message)}finally{setRestoring(false);e.target.value=''}};
+ return <section><div className="attendanceHeader"><div><h2>Settings & Database</h2><p>إعدادات النظام والنسخ الاحتياطي واستعادة البيانات</p></div></div>
+ <div className="settingsGrid">
+  <div className="panel"><h3>إعدادات النظام</h3><div className="formGrid"><label>اسم الشركة<input value={settings.company_name} onChange={e=>setSettings({...settings,company_name:e.target.value})}/></label><label>اسم النظام<input value={settings.system_name} onChange={e=>setSettings({...settings,system_name:e.target.value})}/></label><label>العملة<input value={settings.currency} onChange={e=>setSettings({...settings,currency:e.target.value})}/></label><label>المنطقة الزمنية<select value={settings.timezone} onChange={e=>setSettings({...settings,timezone:e.target.value})}><option value="Africa/Cairo">Africa/Cairo</option><option value="UTC">UTC</option></select></label></div><button type="button" className="primary" onClick={save} disabled={saving}>{saving?'جاري الحفظ...':'حفظ الإعدادات'}</button></div>
+  <div className="panel"><h3>قاعدة البيانات</h3>{info?<><div className="dbStats"><div><span>الحجم</span><strong>{info.size_mb} MB</strong></div><div><span>الجداول</span><strong>{Object.keys(info.tables||{}).length}</strong></div></div><p className="muted">{info.path}</p><div className="settingsActions"><button type="button" className="primary" onClick={backup}>⬇ تنزيل Backup</button><label className="secondary uploadBtn">{restoring?'جاري الاستعادة...':'⬆ Restore Backup'}<input type="file" accept=".db,.sqlite,.sqlite3" onChange={restore} disabled={restoring}/></label></div><p className="warningText">استعادة النسخة تستبدل البيانات الحالية. احتفظ بنسخة Backup قبل الاستعادة.</p></>:<p>جاري تحميل معلومات قاعدة البيانات...</p>}</div>
+ </div>
+ <div className="panel tablePanel"><div className="tableTitle"><h3>إحصائيات الجداول</h3><button type="button" className="secondary" onClick={load}>تحديث</button></div><div className="tableWrap"><table><thead><tr><th>الجدول</th><th>عدد السجلات</th></tr></thead><tbody>{info&&Object.entries(info.tables).map(([k,v])=><tr key={k}><td>{k}</td><td><strong>{v}</strong></td></tr>)}</tbody></table></div></div>
+ </section>
+}
+function Stat({label,value}){return <div className="stat"><span>{label}</span><strong>{value}</strong></div>}
+function Badge({status}){const ar={Present:'حاضر',Absent:'غائب',Late:'متأخر',Mission:'مأمورية',Leave:'إجازة',Casual:'عارضة',Approved:'مقبولة',Pending:'معلقة',Rejected:'مرفوضة',Annual:'سنوية',Active:'نشط',Inactive:'غير نشط'};return <span className={`badge ${(status||'').toLowerCase()}`}>{ar[status]||status}</span>}
+function Placeholder({title,text}){return <section className="panel placeholder"><h2>{title}</h2><p>{text}</p></section>}
+createRoot(document.getElementById('root')).render(<App/>);
